@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لمّة الفطار</title>
+<meta name="claude:search" content="صفحة لجمع طلبات الفطار الجماعي: كل واحد يختار من المنيو، وتطلع خلاصة للمطعم وحساب كل شخص والديون. فيها تصويت على المطعم ودور المستلم وقفل الطلب.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap">
+<style>
+:root{--bg:#f3f6f1;--card:#fff;--tx:#17301f;--ac:#1f7a4a;--ln:#dbe6dc;--hi:#ffc94a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101813;--card:#19241d;--tx:#e8f2ea;--ac:#5fd096;--ln:#2e4035;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.7 Cairo,system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:16px}
+h1{background:#1f7a4a;color:#fff;border-radius:20px;padding:22px;margin:0 0 14px;font-weight:800;border-bottom:6px solid var(--hi)}
+h1 small{font-size:.8rem;font-weight:400}
+h2{font-size:1.1rem;margin:0 0 10px;padding-inline-start:10px;border-inline-start:5px solid var(--hi)}
+#app{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px;align-items:start}
+#app[hidden]{display:none}
+section{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 4px 18px #0001;border:1px solid var(--ln)}
+input,select,button,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:7px 12px;max-width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ac)}
+button{cursor:pointer;background:var(--card);border:2px solid var(--ac);color:var(--ac);font-weight:700}
+button:hover{background:var(--ac);color:var(--card)}button:disabled{opacity:.4;cursor:default}
+#save{flex:1 1 100%;background:var(--ac);color:var(--card)}
+textarea{width:100%}.r{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#menu .r,#bill .r,#rests .r{border-bottom:1px dashed var(--ln);padding-bottom:8px}
+.g{flex:1;min-width:90px}.q{width:72px}
+</style></head><body><main>
+<h1>لمّة الفطار</h1>
+<p id="st">بيتم التحميل…</p>
+<div id="app" hidden>
+<section><h2>إنت مين؟</h2><input id="me" list="names" placeholder="اختار اسمك أو اكتبه" class="g"><datalist id="names"></datalist>
+<div class="r"><input id="pin" type="password" inputmode="numeric" class="g" placeholder="الرقم السري للمسؤول"><button id="login">دخول المسؤول</button></div><small id="who_adm"></small></section>
+<section><h2>المطعم والتصويت</h2><div id="rests"></div>
+<div class="r"><input id="rn" class="g" placeholder="مطعم جديد"><button id="addR">ضيف</button></div>
+<div class="r"><select id="rsel" class="g"></select></div>
+<div class="r"><input id="in" class="g" placeholder="صنف"><input id="ip" class="q" type="number" placeholder="سعر"><button id="addI">ضيف للمنيو</button></div>
+<small>لتعديل سعر صنف ضيفه تاني بنفس الاسم، وسعر 0 يمسحه.</small></section>
+<section><h2>طلبك</h2><div id="menu"></div>
+<div class="r"><button id="save">سجّل طلبي</button><button id="again">زي المرة اللي فاتت</button><button id="del">الغي طلبي</button></div></section>
+<section><h2>قفل الطلب</h2><div class="r">المعاد <input id="close" type="time">التوصيل <input id="fee" class="q" type="number" min="0"></div>
+<div class="r"><button id="lock"></button><button id="rem">انسخ تنبيه الواتساب</button></div></section>
+<section><h2>ملخص المطعم</h2><textarea id="sum" rows="6" readonly></textarea><button id="copy">انسخ الملخص</button>
+<div class="r"><input id="phone" class="g adm" inputmode="tel" placeholder="رقم واتساب المطعم"><button id="wa">ابعت للمطعم</button></div></section>
+<section><h2>الحساب والديون</h2><div class="r"><input id="pay" class="g adm" placeholder="رقم إنستاباي / فودافون كاش"><button id="cpay">انسخ الرقم</button></div><div id="bill"></div></section>
+<section><h2>الدور على مين؟</h2><p id="col"></p><button id="pick">اختار المستلم</button></section>
+<section><h2>كشف حساب</h2><select id="who"></select><div id="hist"></div></section>
+</div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// الصق هنا إعدادات مشروعك من Firebase
+const CONFIG={apiKey:'PASTE',authDomain:'PASTE',projectId:'PASTE',appId:'PASTE'};
+function localDb(){const L={};let D={};try{D=JSON.parse(localStorage.fetar||'{}')}catch(e){}
+const emit=c=>L[c]&&L[c]({docs:Object.entries(D[c]||{}).map(([id,v])=>({id,data:()=>v}))});
+return{collection:c=>({onSnapshot:f=>{L[c]=f;setTimeout(()=>emit(c))}}),doc:p=>({set:async v=>{const[c,id]=p.split('/');(D[c]=D[c]||{})[id]=v;try{localStorage.fetar=JSON.stringify(D)}catch(e){}emit(c)}})}}
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const d=new Date(),today=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+const S={restaurants:{},orders:{},days:{},votes:{},settings:{}};let db,draft=null,ready=new Set;
+const norm=s=>s.trim().replace(/\s+/g,' ').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').toLowerCase();
+const names=()=>[...new Set(Object.values(S.orders).map(o=>o.name))];
+const cfg=()=>S.settings.main||{},setCfg=v=>put('settings/main',{...cfg(),...v});
+let mypin='';try{mypin=localStorage.fpin||''}catch(e){}
+const isAdm=()=>!cfg().pin||mypin==cfg().pin;
+const me=()=>{const t=$('me').value.trim();return names().find(n=>norm(n)==norm(t))||t},key=s=>Array.from(s,c=>c.codePointAt(0).toString(36)).join('-').slice(0,120);
+const day=()=>S.days[today]||{};
+const rid=()=>{if(S.restaurants[day().rid])return day().rid;const c={};Object.values(S.votes).filter(v=>v.day==today).forEach(v=>c[v.rid]=(c[v.rid]||0)+1);
+return Object.keys(S.restaurants).sort((a,b)=>(c[b]||0)-(c[a]||0))[0]};
+const locked=()=>day().locked||(day().close&&new Date().toTimeString().slice(0,5)>=day().close);
+const todays=()=>Object.values(S.orders).filter(o=>o.day==today&&o.items.length);
+const sub=o=>o.items.reduce((a,i)=>a+i.p*i.q,0);
+const share=o=>o.items.length?sub(o)+(S.days[o.day]?.fee||0)/Object.values(S.orders).filter(x=>x.day==o.day&&x.items.length).length:0;
+const bal=n=>Object.values(S.orders).filter(o=>o.name==n).reduce((a,o)=>a+(o.paid||0)-share(o),0);
+const fail=()=>{$('st').textContent='الحفظ ماتمّش. راجع النت وقواعد Firestore.'};
+const put=(p,v)=>db.doc(p).set(v).then(()=>{$('st').textContent=''},fail);
+const setDay=v=>put('days/'+today,{...day(),...v});
+function need(){if(me())return true;$('st').textContent='اكتب اسمك الأول';$('me').focus()}
+function mine(){return S.orders[today+'_'+key(me())]}
+function menu(){const m=$('menu'),r=S.restaurants[rid()];m.replaceChildren();if(!r){m.append(el('p','ضيف مطعم الأول'));return}
+const src=draft||mine()?.items||[];
+r.items.forEach(it=>{const row=el('div',null,'r'),q=el('input',null,'q'),n=el('input',null,'g'),old=src.find(x=>x.n==it.n);
+q.type='number';q.min=0;q.value=old?.q||0;n.placeholder='ملاحظة';n.value=old?.note||'';row.dataset.n=it.n;row.dataset.p=it.p;
+q.oninput=n.oninput=()=>draft=read();row.append(el('span',it.n+' ('+it.p+' ج)','g'),q,n);m.append(row)})}
+const read=()=>[...$('menu').querySelectorAll('.r')].map(r=>{const[q,n]=r.querySelectorAll('input');return{n:r.dataset.n,p:+r.dataset.p,q:Math.max(0,Math.floor(+q.value||0)),note:n.value.trim()}}).filter(i=>i.q);
+function render(){const R=S.restaurants,cur=rid();
+$('rests').replaceChildren(...Object.keys(R).map(id=>{const row=el('div',null,'r'),v=el('button','صوّت'),c=el('button','اطلبوا منه','adm');
+v.onclick=()=>need()&&put('votes/'+today+'_'+key(me()),{day:today,name:me(),rid:id});c.onclick=()=>{draft=null;setDay({rid:id})};
+const n=Object.values(S.votes).filter(x=>x.day==today&&x.rid==id).length;
+row.append(el('span',(id==cur?'✓ ':'')+R[id].name+' — '+n+' صوت','g'),v,c);return row}));
+const s=$('rsel'),keep=s.value||cur;s.replaceChildren(...Object.keys(R).map(id=>new Option('منيو '+R[id].name,id)));if(R[keep])s.value=keep;
+if(!$('menu').contains(document.activeElement))menu();
+for(const[i,v]of[['close',day().close||''],['fee',day().fee||0]])if(document.activeElement!=$(i))$(i).value=v;
+$('lock').textContent=day().locked?'افتح الطلب':'اقفل الطلب';$('save').disabled=$('again').disabled=$('del').disabled=!!locked();
+const t={};todays().forEach(o=>o.items.forEach(i=>{const k=i.n+(i.note?' ('+i.note+')':'');t[k]=(t[k]||0)+i.q}));
+$('sum').value=['طلب '+(R[cur]?.name||''),...Object.entries(t).map(([k,q])=>q+' × '+k),'الإجمالي مع التوصيل: '+(todays().reduce((a,o)=>a+sub(o),0)+(day().fee||0))+' ج'].join('\n');
+const names=[...new Set(Object.values(S.orders).map(o=>o.name))];
+if($('bill').contains(document.activeElement))return side();
+$('bill').replaceChildren(...names.map(n=>{const o=todays().find(x=>x.name==n),b=Math.round(bal(n)*100)/100,row=el('div',null,'r');
+if(!o&&!b)return'';row.append(el('b',n,'g'),el('span',(o?'النهارده '+share(o).toFixed(2)+' ج · ':'')+(b<0?'عليه '+-b:b>0?'ليه '+b:'خالص')));
+const id=today+'_'+key(n),cur=S.orders[id]||{day:today,name:n,items:[],paid:0,ref:''};
+const a=el('input',null,'q'),f=el('input',null,'g'),k=el('button','دفع','adm');a.type='number';a.placeholder='مبلغ';f.placeholder='طريقة الدفع / رقم العملية';f.value=cur.ref||'';
+k.onclick=()=>+a.value&&put('orders/'+id,{...cur,paid:(cur.paid||0)+ +a.value,ref:f.value.trim(),log:[...(cur.log||[]),{t:new Date().toTimeString().slice(0,5),a:+a.value,r:f.value.trim()}]});
+row.append(a,f,k,el('small',cur.paid?'دفع النهارده '+cur.paid+' ج '+cur.ref:''));return row}));side()}
+function hist(){const w=$('who'),keep=w.value||me();if(document.activeElement!=w){w.replaceChildren(...names().map(n=>new Option(n,n)));if(names().includes(keep))w.value=keep}
+$('hist').replaceChildren(...Object.values(S.orders).filter(o=>o.name==w.value).sort((a,b)=>b.day.localeCompare(a.day)).map(o=>{const p=el('p',o.day+': '+(o.items.map(i=>i.q+' '+i.n).join('، ')||'من غير طلب')+' = '+share(o).toFixed(2)+' ج');
+(o.log||[]).forEach(l=>p.append(el('br'),el('small','دفع '+l.a+' ج الساعة '+l.t+' '+l.r)));return p}))}
+function gate(){const ok=isAdm();['close','fee','lock','rn','addR','rsel','in','ip','addI','pick'].forEach(i=>$(i).disabled=!ok);
+document.querySelectorAll('.adm').forEach(e=>e.disabled=!ok);
+$('who_adm').textContent=!cfg().pin?'لسه مفيش رقم سري. أول واحد يكتبه ويضغط دخول يبقى المسؤول.':ok?'إنت داخل كمسؤول':''}
+function side(){
+$('names').replaceChildren(...names().map(n=>new Option(n)));
+for(const[i,v]of[['pay',cfg().pay||''],['phone',cfg().phones?.[rid()]||'']])if(document.activeElement!=$(i))$(i).value=v;
+hist();gate();$('col').textContent=day().collector?'المستلم النهارده: '+day().collector:'لسه ما اتحددش'}
+$('login').onclick=()=>{const p=$('pin').value.trim();if(!p)return;mypin=p;try{localStorage.fpin=p}catch(e){}$('pin').value='';if(!cfg().pin)setCfg({pin:p});else if(p!=cfg().pin)$('st').textContent='الرقم السري غلط';render()};
+$('who').onchange=()=>{$('who').blur();hist()};
+$('pay').onchange=e=>setCfg({pay:e.target.value.trim()});
+$('phone').onchange=e=>rid()&&setCfg({phones:{...cfg().phones,[rid()]:e.target.value.trim()}});
+$('cpay').onclick=()=>cfg().pay&&copy(cfg().pay);
+$('wa').onclick=()=>{let n=(cfg().phones?.[rid()]||'').replace(/\D/g,'');if(!n){$('st').textContent='اكتب رقم المطعم الأول';return}if(n.startsWith('01'))n='2'+n;window.open('https://wa.me/'+n+'?text='+encodeURIComponent($('sum').value))};
+$('me').oninput=()=>{draft=null;try{localStorage.n=me()}catch(e){}render()};
+try{$('me').value=localStorage.n||''}catch(e){}
+$('addR').onclick=()=>{const n=$('rn').value.trim();if(n){put('restaurants/'+key(n),{name:n,items:S.restaurants[key(n)]?.items||[]});$('rn').value=''}};
+$('addI').onclick=()=>{const id=$('rsel').value,r=S.restaurants[id],n=$('in').value.trim(),p=+$('ip').value;if(!r||!n||$('ip').value==='')return;
+const items=r.items.filter(i=>i.n!=n);if(p>0)items.push({n,p});put('restaurants/'+id,{name:r.name,items});$('in').value=$('ip').value=''};
+const order=items=>put('orders/'+today+'_'+key(me()),{paid:0,ref:'',...mine(),day:today,name:me(),items});
+$('save').onclick=()=>{if(need()&&!locked()){document.activeElement.blur();order(read());draft=null}};
+$('del').onclick=()=>{if(need()&&!locked()&&mine()){draft=null;order([])}};
+$('again').onclick=()=>{if(!need())return;const last=Object.values(S.orders).filter(o=>o.name==me()&&o.day<today&&o.items.length).sort((a,b)=>b.day.localeCompare(a.day))[0];
+if(!last){$('st').textContent='مفيش طلب قديم باسمك';return}draft=last.items;menu();$('st').textContent='راجع الطلب واضغط سجّل. الأصناف اللي مش في منيو النهارده مش هتظهر.'};
+$('close').onchange=e=>setDay({close:e.target.value});$('fee').onchange=e=>setDay({fee:Math.max(0,+e.target.value||0)});
+$('lock').onclick=()=>setDay(day().locked?{locked:false}:{locked:true});
+const copy=t=>navigator.clipboard.writeText(t).then(()=>$('st').textContent='اتنسخ',()=>{$('sum').value=t;$('sum').select()});
+$('copy').onclick=()=>copy($('sum').value);
+$('rem').onclick=()=>copy('يا جماعة، طلب الفطار هيقفل'+(day().close?' الساعة '+day().close:' قريب')+'. اللي لسه ما سجلش يلحق!');
+$('pick').onclick=()=>{const names=todays().map(o=>o.name);if(!names.length)return;
+const last=n=>Object.keys(S.days).filter(k=>k!=today&&S.days[k].collector==n).sort().pop()||'';
+setDay({collector:names.sort((a,b)=>last(a).localeCompare(last(b)))[0]})};
+setInterval(()=>ready.size==5&&render(),30000);
+(async()=>{if(window.firebase&&CONFIG.apiKey!='PASTE'){firebase.initializeApp(CONFIG);db=firebase.firestore()}else{db=localDb();document.querySelector('h1').append(el('small',' (تجربة على الجهاز ده بس)'))}
+Object.keys(S).forEach(c=>db.collection(c).onSnapshot(q=>{S[c]={};q.docs.forEach(x=>S[c][x.id]=x.data());ready.add(c);
+if(ready.size==5){$('app').hidden=false;if($('st').textContent=='بيتم التحميل…')$('st').textContent='';render()}},()=>$('st').textContent='التحميل فشل'))})();
+</script></body></html>
